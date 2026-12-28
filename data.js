@@ -34,9 +34,22 @@ function sessions(exId) {
 }
 const work = sets => sets.filter(s => s.k !== 'w');
 // Epley estimate; not used above 15 reps, where it stops meaning much
-const oneRM = (s, u) => !s.w || !s.r || s.r > 15 ? 0 : conv(s.w, s.u, u) * (s.r === 1 ? 1 : 1 + s.r / 30);
+const oneRM = (s, u) => !s.w || !s.r || s.t || s.r > 15 ? 0 : conv(s.w, s.u, u) * (s.r === 1 ? 1 : 1 + s.r / 30);
 const heavier = (a, b) => conv(b.w, b.u, 'kg') - conv(a.w, a.u, 'kg') || b.r - a.r || (b.t || 0) - (a.t || 0);
 const bestSet = l => work(l).sort(heavier)[0];
+
+/* What each type records: w weight, t seconds, r reps */
+const TYPES = { w: ['Weight × reps', 'wr'], b: ['Bodyweight × reps', 'wr'], r: ['Reps only', 'r'], h: ['Weight × time × reps', 'wtr'], t: ['Weight × time', 'wt'], s: ['Time only', 't'] };
+const has = (e, f) => (TYPES[e.type] || TYPES.w)[1].includes(f);
+/* Fit a set to what the exercise records, filling in anything missing */
+function shape(e, s) {
+  const o = { ...s, w: has(e, 'w') ? s.w : 0, r: has(e, 'r') ? s.r || (e.type === 'h' ? 1 : 10) : 0 };
+  if (has(e, 't')) o.t = s.t || 30; else delete o.t;
+  return o;
+}
+/* Strong has no weight + time + reps, so holds came across without their times */
+const HOLDS = { 'horse squat hold': 'h', 'back extension - db overhead hold': 'h', 'split jerk - static hold': 'h', 'good morning stretch': 's' };
+function fixHolds() { for (const e of Object.values(S.ex)) { const k = e.aliases.find(a => HOLDS[a]); if (k && !e.typed) { e.type = HOLDS[k]; e.typed = 1; } } }
 
 function newExercise(o) {
   const e = { id: uid(), name: '', muscle: '', type: 'w', unit: S.set.unit, rest: 0, step: 0, fav: false, lib: '', aliases: [], ...o };
@@ -59,6 +72,7 @@ async function importStrong(text) {
     if (!e.aliases.includes(key)) e.aliases.push(key);
     ids[key] = e.id;
   }
+  fixHolds();
   const have = new Set(S.workouts.map(w => w.id));
   const add = p.workouts.filter(w => !have.has(w.id)).map(w => ({ ...w, items: w.items.map(i => ({ ex: ids[i.key], sets: i.sets })) }));
   S.workouts.push(...add); touch();
@@ -78,7 +92,7 @@ const toRoutine = w => ({ id: uid(), name: w.name, items: w.items.map(i => ({ ex
 const backup = () => JSON.stringify({ app: 'workout-tracker', version: 1, saved: stamp(new Date()), workouts: S.workouts, ex: S.ex, routines: S.routines, set: S.set });
 async function restore(text) {
   const b = JSON.parse(text); if (b.app !== 'workout-tracker' || !Array.isArray(b.workouts) || !b.ex) throw new Error('This isn’t a backup from this app.');
-  Object.assign(S, { workouts: b.workouts, ex: b.ex, routines: b.routines || [], set: { ...S.set, ...b.set } }); touch();
+  Object.assign(S, { workouts: b.workouts, ex: b.ex, routines: b.routines || [], set: { ...S.set, ...b.set } }); fixHolds(); touch();
   await DB.write('workouts', o => { o.clear(); b.workouts.forEach(w => o.put(w)); });
   await save('ex'); await save('routines'); await save('set');
 }
