@@ -56,11 +56,12 @@ function train() {
 }
 
 /* ---------- logging ---------- */
+const fresh = ({ g, bad, done, w0, ...s }) => ({ ...s, k: s.k === 'f' ? 'n' : s.k });
 function prefill(exId, n) {
   const e = E_(exId), l = sessions(exId)[0], base = { k: 'n', w: 0, u: e.unit, r: e.type === 't' ? 0 : 10, ...(e.type === 't' && { t: 30 }) };
   if (!l) return Array.from({ length: n || 3 }, () => ({ ...base }));
   const wu = l.sets.filter(s => s.k === 'w'), wk = work(l.sets).map(s => ({ ...s, k: 'n' })); if (!wk.length) wk.push(base);
-  return [...wu, ...Array.from({ length: n || wk.length }, (_, i) => wk[i] || wk.at(-1))].map(s => ({ ...s }));
+  return [...wu, ...Array.from({ length: n || wk.length }, (_, i) => wk[i] || wk.at(-1))].map(fresh);
 }
 function start(routineId) {
   const go = () => {
@@ -84,10 +85,16 @@ function usual(e, u, w) {       // weights used before for this exercise, neares
 function curPanel(s, e, i, j) {
   const k = `${i},${j}`, dial = (f, v, label, name) => `<div class="dial"><button data-a="step" data-v="${f},-1" aria-label="Less ${name}">−</button><div><input id="d-${f}" data-f="${f}" inputmode="decimal" value="${show(v)}" aria-label="${name}"><small>${label}</small></div><button data-a="step" data-v="${f},1" aria-label="More ${name}">+</button></div>`;
   const u = usual(e, s.u, s.w);
-  return `<div class="cur" data-k="${k}"><div class="kinds">${pill('Working', 'kind', 'n', s.k === 'n')}${pill('Warm-up', 'kind', 'w', s.k === 'w')}${pill('Failure', 'kind', 'f', s.k === 'f')}</div>
+  return `<div class="cur" data-k="${k}"><div class="kinds">${pill('Working', 'kind', 'n', s.k !== 'w')}${pill('Warm-up', 'kind', 'w', s.k === 'w')}${s.k === 'w' ? '' : pill('Didn’t feel right', 'bad', '', s.bad)}</div>
   ${dial('w', s.w, (e.type === 'w' ? '' : 'added ') + s.u, 'weight')}${u.length ? `<div class="chips" aria-label="Weights you’ve used">${u.map(x => pill(show(x), 'weight', x)).join('')}</div>` : ''}
   ${e.type === 't' ? dial('t', s.t || 0, 'seconds', 'seconds') : dial('r', s.r, 'reps', 'reps')}
-  <button class="btn go wide" data-a="done">${s.done ? 'Save set' : 'Done'}</button></div>`;
+  ${s.k === 'w' ? `<button class="btn go wide" data-a="done">${s.done ? 'Save set' : 'Done'}</button>` : `<p class="small dim" style="margin:0 0 6px">Finished the set? How was it, in reps left?</p><div class="grades">${GRADES.map(([g, t, h]) => `<button data-a="done" data-v="${g}" aria-pressed="${s.g === g || (g === 'm' && s.k === 'f')}"><b>${t}</b><small>${h}</small></button>`).join('')}</div>`}</div>`;
+}
+const setNote = s => [gradeName(s.g) || (s.k === 'f' ? 'Max' : ''), s.bad ? 'didn’t feel right' : ''].filter(Boolean).join(', ');
+function tip(it, i, e) {
+  if (S.active.edit || it.sug === 'no' || it.sets.some(s => s.done && s.k !== 'w')) return '';
+  const g = suggestNext(e, it.n || work(it.sets).length); if (!g) return '';
+  return `<div class="tip"><div><b>${it.sug === 'yes' ? 'Using' : 'Try'} ${esc(setsLine(g.sets.map(s => ({ ...s, k: 'n' })), e))}</b><span>${esc(g.why)}</span></div>${it.sug === 'yes' ? '' : `<button class="btn go" data-a="useTip" data-v="${i}">Use</button>`}</div>`;
 }
 const demo = e => { const v = exVideos(e).find(x => x.short); return v ? `<a class="icon" href="${esc(v.url)}" target="_blank" rel="noopener" aria-label="Watch a short demo of ${esc(e.name)}">${svg('play')}</a>` : ''; };
 function logPage() {
@@ -96,18 +103,18 @@ function logPage() {
     a.items.map((it, i) => {
       const e = E_(it.ex), l = sessions(it.ex).find(x => x.w.id !== a.edit); let n = 0;
       return `<section class="ex"><header><button class="main" data-a="ex" data-v="${e.id}">${esc(e.name)}</button>${demo(e)}${icon('dots', 'itemMenu', i, 'Options for ' + e.name)}</header>
-      <p class="dim small">${l ? `Last time (${ago(l.w.date)}): ${esc(setsLine(l.sets, e))}` : 'First time doing this'}</p>${it.sets.map((s, j) => {
+      <p class="dim small">${l ? `Last time (${ago(l.w.date)}): ${esc(setsLine(l.sets, e))}` : 'First time doing this'}</p>${tip(it, i, e)}${it.sets.map((s, j) => {
         const no = s.k === 'w' ? 'W' : s.k === 'f' ? (n++, 'F') : ++n;
-        return a.cur && a.cur[0] === i && a.cur[1] === j ? curPanel(s, e, i, j) : `<button class="set${s.done ? ' ok' : ''}" data-a="cur" data-v="${i},${j}"><span class="n">${no}</span><span class="v">${esc(setText(s, e))}</span><span class="hint">${s.done ? 'Done' : ''}</span></button>`;
+        return a.cur && a.cur[0] === i && a.cur[1] === j ? curPanel(s, e, i, j) : `<button class="set${s.done ? ' ok' : ''}" data-a="cur" data-v="${i},${j}"><span class="n">${no}</span><span class="v">${esc(setText(s, e))}</span><span class="hint">${s.done ? setNote(s) || 'Done' : ''}</span></button>`;
       }).join('')}<div class="two" style="margin-top:8px">${btn('Add set', 'addSet', i)}${it.sets.length > 1 ? btn('Remove set', 'delSet', i) : ''}</div></section>`;
     }).join('') + (a.items.length ? '' : '<p class="empty">No exercises yet.</p>') + btn('Add exercise', 'addEx', '', 'wide');
 }
 const curSet = () => { const c = S.active?.cur; return c && S.active.items[c[0]]?.sets[c[1]]; };
 function changed() { save('active'); render(true); }
-function completeSet() {
+function completeSet(g) {
   const [i, j] = S.active.cur, it = S.active.items[i], s = it.sets[j], e = E_(it.ex);
   if (e.type === 't' ? !s.t : !s.r) return toast(e.type === 't' ? 'Add the seconds first' : 'Add the reps first');
-  const first = !s.done; s.done = true;
+  const first = !s.done; s.done = true; if (s.k !== 'w') { s.k = 'n'; if (g) s.g = g; }
   // carry a changed weight to the sets still to do
   if (first && s.k !== 'w') for (const n of it.sets.slice(j + 1)) if (!n.done && n.k !== 'w' && n.w === s.w0) { n.w = s.w; n.u = s.u; }
   delete s.w0; S.active.cur = nextSet(i, j);
@@ -132,6 +139,7 @@ async function commit() {
   }
   if (!await DB.write('workouts', o => o.put(w)) && DB.ok) return toast('Couldn’t save the workout. Try again.');
   if (old) S.workouts.splice(S.workouts.indexOf(old), 1); S.workouts.push(w); touch();
+  for (const it of items) { const e = S.ex[it.ex]; if (e && !e.auto) e.auto = repRange({ ...e, range: '' }).join('-'); }
   for (const it of items) { const s = it.sets.at(-1); if (!old && s.w && S.ex[it.ex]) S.ex[it.ex].unit = s.u; } save('ex');
   if (!old) { S.set.sinceBackup++; save('set'); }
   S.active = null; save('active'); stopRest(); wake(false);
@@ -174,6 +182,7 @@ function openPicker(fn, title, mv = '') { q = ''; muscle = mv; pick = fn; openSh
 const addExercise = () => openPicker(e => { S.active.items.push({ ex: e.id, sets: prefill(e.id) }); if (!S.active.cur) S.active.cur = nextSet(-1, -1); changed(); }, 'Add exercise');
 
 /* ---------- one exercise ---------- */
+const nextUp = e => { const g = suggestNext(e); return g ? `<h2>Next time</h2><p style="margin:0"><b>${esc(setsLine(g.sets.map(s => ({ ...s, k: 'n' })), e))}</b></p><p class="dim small">${esc(g.why)}. Rep range ${repRange(e).join('–')}${isCareful(e) ? ', careful lift: reps and sets before weight' : ''}.</p>` : ''; };
 const videoRows = l => l.map(v => `<a class="row vid" href="${esc(v.url)}" target="_blank" rel="noopener"><div class="main"><b>${esc(v.title)}</b>${v.by ? `<span>${esc(v.by)}</span>` : ''}</div>${svg('go')}</a>`).join('');
 const exVideos = e => videosFor(e.name, moveOf(e), e.aliases, e.video);
 function exPage(id) {
@@ -183,7 +192,7 @@ function exPage(id) {
   <h1>${esc(e.name)}</h1><p class="dim">${esc([MV[moveOf(e)][0], l.length ? plural(l.length, 'session') : 'Not done yet'].filter(Boolean).join(', '))}<br>Trains: ${esc(trains(moveOf(e)))}</p>` +
     (l.length ? `<div class="figs">${top.w ? `<div><b>${show(top.w)} ${top.u}</b><span>Heaviest, × ${top.r || top.t + ' s'}</span></div>` : `<div><b>${reps}</b><span>Most ${e.type === 't' ? 'seconds' : 'reps'}</span></div>`}${rm ? `<div><b>${Math.round(rm)} ${e.unit}</b><span>Est. one-rep max</span></div>` : ''}<div><b>${ago(l[0].w.date).replace(' ago', '')}</b><span>Since last time</span></div></div>
     <div class="seg">${[['rm', 'Est. max'], ['top', 'Heaviest'], ['vol', 'Weekly volume'], ['reps', 'Reps']].map(([k, t]) => pill(t, 'chart', k, chartKind === k)).join('')}</div><div class="seg" style="margin-top:6px">${[[6, '6 months'], [12, '1 year'], [0, 'All']].map(([k, t]) => pill(t, 'span', k, chartSpan === k)).join('')}</div><div id="chart"></div>
-    <h2>Sessions</h2>${l.slice(0, 15).map(x => `<button class="row" data-a="workout" data-v="${esc(x.w.id)}"><div class="main"><b>${esc(setsLine(x.sets, e) || 'Warm-up only')}</b><span>${day(x.w.date, 1)}, ${esc(x.w.name)}</span></div></button>`).join('')}` : '') +
+    ${nextUp(e)}<h2>Sessions</h2>${l.slice(0, 15).map(x => `<button class="row" data-a="workout" data-v="${esc(x.w.id)}"><div class="main"><b>${esc(setsLine(x.sets, e) || 'Warm-up only')}</b><span>${day(x.w.date, 1)}, ${esc(x.w.name)}</span></div></button>`).join('')}` : '') +
     `<h2>Technique videos</h2>${videoRows(exVideos(e))}` +
     (lib ? `<h2>How to do it</h2><div class="pics">${lib.img.map(p => `<img alt="" loading="lazy" src="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${esc(p)}">`).join('')}</div><ol>${lib.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${norm(lib.name) !== norm(e.name) ? `<p class="dim small">Closest library match: ${esc(lib.name)}</p>` : ''}` : '');
 }
@@ -208,7 +217,7 @@ function exForm(e) {
   const opt = (l, v) => l.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('');
   return `<h2>${e.id ? 'Edit exercise' : 'New exercise'}</h2><label class="f">Name<input type="text" id="f-name" value="${esc(e.name)}"></label><label class="f">Movement (decides which muscles it counts for)<select id="f-mv">${['Push', 'Pull', 'Legs', 'Core', 'Other'].map(g => `<optgroup label="${g}">${opt(Object.entries(MV).filter(([, m]) => m[1] === g).map(([k, m]) => [k, m[0]]), e.mv || (e.id ? moveOf(e) : 'none'))}</optgroup>`).join('')}</select></label>
   <div class="two"><label class="f">Type<select id="f-type">${opt([['w', 'Weight and reps'], ['b', 'Bodyweight'], ['t', 'Timed']], e.type)}</select></label><label class="f">Unit<select id="f-unit">${opt([['lb', 'Pounds'], ['kg', 'Kilos']], e.unit)}</select></label>
-  <label class="f">Weight step<select id="f-step">${opt([[0, 'Default'], [.5, '0.5'], [1, '1'], [1.25, '1.25'], [2, '2'], [2.5, '2.5'], [5, '5'], [10, '10']], e.step)}</select></label><label class="f">Rest<select id="f-rest">${opt([[0, e.id ? `Default (${clock(restFor({ ...e, rest: 0 }))})` : 'Default'], ...REST], e.rest)}</select></label></div><label class="f">Your own video link (optional)<input type="text" id="f-video" inputmode="url" placeholder="https://" value="${esc(e.video || '')}"></label>${btn('Save', 'saveEx', e.id || '', 'go wide')}${btn('Cancel', 'close', '', 'wide')}`;
+  <label class="f">Weight step<select id="f-step">${opt([[0, 'Default'], [.5, '0.5'], [1, '1'], [1.25, '1.25'], [2, '2'], [2.5, '2.5'], [5, '5'], [10, '10']], e.step)}</select></label><label class="f">Rest<select id="f-rest">${opt([[0, e.id ? `Default (${clock(restFor({ ...e, rest: 0 }))})` : 'Default'], ...REST], e.rest)}</select></label></div><div class="two"><label class="f">Rep range<select id="f-range">${opt([['', e.id ? `Automatic (${repRange({ ...e, range: '' }).join('–')})` : 'Automatic'], ...RANGES.map(x => [x.join('-'), x.join('–')])], e.range || '')}</select></label><label class="f">Progress<select id="f-care">${opt([['', e.id ? `Automatic (${isCareful({ ...e, care: '' }) ? 'careful' : 'normal'})` : 'Automatic'], ['n', 'Normal'], ['y', 'Careful: reps, sets, then weight']], e.care || '')}</select></label></div><label class="f">Most weight to suggest (optional)<input type="text" id="f-max" inputmode="decimal" value="${e.max || ''}"></label><label class="f">Your own video link (optional)<input type="text" id="f-video" inputmode="url" placeholder="https://" value="${esc(e.video || '')}"></label>${btn('Save', 'saveEx', e.id || '', 'go wide')}${btn('Cancel', 'close', '', 'wide')}`;
 }
 const REST = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300].map(s => [s, clock(s)]);
 /* Move everything from one exercise to another; the old name still matches in future imports */
@@ -229,7 +238,7 @@ function historyPage() {
 function workoutPage(id) {
   const w = S.workouts.find(x => x.id === id); if (!w) { page = null; return historyPage(); }
   return `<div class="top">${icon('back', 'back', '', 'Back')}<span class="sp"></span>${icon('dots', 'wMenu', id, 'Workout options')}</div><h1>${esc(w.name)}</h1><p class="dim">${day(w.date, 1)}, ${mins(w.dur)}</p>${btn('Do this workout again', 'again', id, 'go wide')}` +
-    w.items.map(i => { const e = E_(i.ex); let n = 0; return `<section class="ex" style="margin-top:14px"><header><button class="main" data-a="ex" data-v="${e.id}">${esc(e.name)}</button></header>${i.sets.map(s => `<div class="set"><span class="n">${s.k === 'w' ? 'W' : s.k === 'f' ? (n++, 'F') : ++n}</span><span class="v">${esc(setText(s, e))}</span></div>`).join('')}</section>`; }).join('');
+    w.items.map(i => { const e = E_(i.ex); let n = 0; return `<section class="ex" style="margin-top:14px"><header><button class="main" data-a="ex" data-v="${e.id}">${esc(e.name)}</button></header>${i.sets.map(s => `<div class="set"><span class="n">${s.k === 'w' ? 'W' : s.k === 'f' ? (n++, 'F') : ++n}</span><span class="v">${esc(setText(s, e))}</span><span class="hint">${setNote(s)}</span></div>`).join('')}</section>`; }).join('');
 }
 
 /* ---------- muscles ---------- */
@@ -296,10 +305,12 @@ const A = {
   updateRoutine: v => { const w = S.workouts.find(x => x.id === v); R(w.routine)[0].items = toRoutine(w).items; save('routines'); closeSheet(); render(true); toast('Routine updated'); },
   // logging
   cur: v => { S.active.cur = v.split(',').map(Number); changed(); }, step: v => { const [f, d] = v.split(','), s = curSet(), e = E_(S.active.items[S.active.cur[0]].ex); setField(f, Math.max(0, (s[f] || 0) + d * (f === 'w' ? stepOf(e, s.u) : f === 't' ? 5 : 1))); $('#d-' + f).value = show(s[f]); },
-  weight: v => { setField('w', +v); $('#d-w').value = show(+v); }, kind: v => { curSet().k = v; changed(); }, done: () => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); completeSet(); },
-  addSet: v => { const it = S.active.items[v], l = it.sets.at(-1); it.sets.push({ ...l, k: 'n', done: false }); if (!S.active.cur) S.active.cur = [+v, it.sets.length - 1]; changed(); },
+  weight: v => { setField('w', +v); $('#d-w').value = show(+v); }, kind: v => { curSet().k = v; changed(); }, done: v => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); completeSet(v); },
+  bad: () => { const s = curSet(); s.bad ? delete s.bad : s.bad = 1; changed(); },
+  useTip: v => { const it = S.active.items[v], n = it.n = work(it.sets).length, g = suggestNext(E_(it.ex), n); it.sets = [...it.sets.filter(s => s.k === 'w'), ...g.sets.map(s => ({ ...s, k: 'n' }))]; it.sug = 'yes'; fixCur(); S.active.cur = nextSet(-1, -1); changed(); },
+  addSet: v => { const it = S.active.items[v], l = it.sets.at(-1); it.sets.push({ ...fresh(l), k: 'n' }); if (!S.active.cur) S.active.cur = [+v, it.sets.length - 1]; changed(); },
   delSet: v => { S.active.items[v].sets.pop(); fixCur(); changed(); }, addEx: addExercise, finish, commit: () => { closeSheet(); commit(); }, rest: v => { const r = S.active.rest; if (!+v) return stopRest(); r.end = Math.max(r.end, Date.now()) + v * 1000; r.total = Math.max(r.total, (r.end - Date.now()) / 1000); r.rang = false; save('active'); tick(); },
-  itemMenu: v => { const i = +v, L = S.active.items, e = E_(L[i].ex), s = L[i].sets[0]; menu(e.name, [['Technique videos', 'videos', e.id], [`Switch to ${s.u === 'kg' ? 'pounds' : 'kilos'}`, 'flip', i], ['Swap for another exercise', 'swap', i], i && ['Move up', 'move', i + ',-1'], i < L.length - 1 && ['Move down', 'move', i + ',1'], ['Rest time and step', 'editEx', e.id], ['Remove from workout', 'removeItem', i, 'bad']]); },
+  itemMenu: v => { const i = +v, L = S.active.items, e = E_(L[i].ex), s = L[i].sets[0]; menu(e.name, [['Technique videos', 'videos', e.id], [`Switch to ${s.u === 'kg' ? 'pounds' : 'kilos'}`, 'flip', i], ['Swap for another exercise', 'swap', i], i && ['Move up', 'move', i + ',-1'], i < L.length - 1 && ['Move down', 'move', i + ',1'], ['Rest, rep range and progress', 'editEx', e.id], ['Remove from workout', 'removeItem', i, 'bad']]); },
   videos: v => openSheet(`<h2>${esc(E_(v).name)}</h2>${videoRows(exVideos(E_(v)))}${btn('Close', 'close', '', 'go wide')}`),
   flip: v => { const it = S.active.items[v], e = E_(it.ex); for (const s of it.sets) if (!s.done) { const u = s.u === 'kg' ? 'lb' : 'kg', st = u === 'kg' ? .5 : 1; s.w = Math.round(conv(s.w, s.u, u) / st) * st; s.u = u; e.unit = u; } save('ex'); closeSheet(); changed(); },
   swap: v => openPicker(e => { S.active.items[v] = { ex: e.id, sets: prefill(e.id, work(S.active.items[v].sets).length) }; fixCur(); changed(); }, 'Swap for', moveOf(E_(S.active.items[v].ex))), move: v => { const [i, d] = v.split(',').map(Number); moveItem(S.active.items, i, d); S.active.cur = nextSet(-1, -1); closeSheet(); changed(); }, removeItem: v => { S.active.items.splice(v, 1); S.active.cur = nextSet(-1, -1); closeSheet(); changed(); },
@@ -310,14 +321,14 @@ const A = {
   addLib: v => { const e = fromLibrary(S.lib.find(x => x.id === v)); save('ex'); closeSheet(); A.ex(e.id); }, pick: v => { const f = pick; closeSheet(); f(S.ex[v]); }, pickLib: v => { const f = pick, e = fromLibrary(S.lib.find(x => x.id === v)); save('ex'); closeSheet(); f(e); },
   muscle: v => { muscle = muscle === v ? '' : v; document.querySelectorAll('[data-a=muscle]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === muscle)); (pick ? sheet : view).querySelector('#res').innerHTML = results(); },
   create: () => { const p = pick; openSheet(exForm({ name: q.trim(), mv: muscle || guessMove(q), type: 'w', unit: S.set.unit, step: 0, rest: 0 })); pick = p; }, editEx: v => openSheet(exForm(S.ex[v])),
-  saveEx: v => { const g = k => $('#f-' + k).value, name = g('name').trim(), p = pick; if (!name) return toast('Give it a name'); const same = Object.values(S.ex).find(x => x.id !== v && norm(x.name) === norm(name)); if (same) return toast('You already have one with that name. Use Merge to combine them.'); const o = { name, mv: g('mv'), type: g('type'), unit: g('unit'), step: +g('step'), rest: +g('rest'), video: g('video').trim() }; if (o.video && !/^https?:\/\//i.test(o.video)) return toast('The video link should start with https://'); const e = v ? Object.assign(S.ex[v], o) : newExercise(o); save('ex'); closeSheet(); if (p) return p(e); if (!v) return A.ex(e.id); render(true); },
+  saveEx: v => { const g = k => $('#f-' + k).value, name = g('name').trim(), p = pick; if (!name) return toast('Give it a name'); const same = Object.values(S.ex).find(x => x.id !== v && norm(x.name) === norm(name)); if (same) return toast('You already have one with that name. Use Merge to combine them.'); const o = { name, mv: g('mv'), type: g('type'), unit: g('unit'), step: +g('step'), rest: +g('rest'), video: g('video').trim(), range: g('range'), care: g('care'), max: parseFloat(g('max').replace(',', '.')) || 0 }; if (o.video && !/^https?:\/\//i.test(o.video)) return toast('The video link should start with https://'); const e = v ? Object.assign(S.ex[v], o) : newExercise(o); save('ex'); closeSheet(); if (p) return p(e); if (!v) return A.ex(e.id); render(true); },
   fav: v => { S.ex[v].fav = !S.ex[v].fav; save('ex'); render(true); }, chart: v => { chartKind = v; render(true); }, span: v => { chartSpan = +v; render(true); },
-  exMenu: v => { const e = S.ex[v]; menu(e.name, [['Edit name, movement, rest and video', 'editEx', v], ['Merge into another exercise', 'merge', v], !sessions(v).length && ['Delete', 'delEx', v, 'bad']]); }, delEx: v => { delete S.ex[v]; S.routines.forEach(r => r.items = r.items.filter(i => i.ex !== v)); save('ex'); save('routines'); page = null; closeSheet(); render(); },
+  exMenu: v => { const e = S.ex[v]; menu(e.name, [['Edit exercise', 'editEx', v], ['Merge into another exercise', 'merge', v], !sessions(v).length && ['Delete', 'delEx', v, 'bad']]); }, delEx: v => { delete S.ex[v]; S.routines.forEach(r => r.items = r.items.filter(i => i.ex !== v)); save('ex'); save('routines'); page = null; closeSheet(); render(); },
   merge: v => { const from = S.ex[v]; openPicker(to => { if (to === from) return toast('Pick a different exercise'); ask(`Merge into ${to.name}?`, `All history for ${from.name} moves to ${to.name}. This can’t be undone.`, 'Merge', async () => { await merge(from, to); page = { t: 'ex', id: to.id }; render(); toast('Merged'); }); }, 'Merge into'); },
   mus: muscleSheet, span7: v => { span7 = +v; render(true); },
   // history
   workout: v => { scrolls.y = scrollY; page = { t: 'w', id: v, from: page }; render(); }, older: () => { histN += 60; render(true); },
-  again: v => { const w = S.workouts.find(x => x.id === v), go = () => { S.active = { id: uid(), start: Date.now(), name: w.name, routine: w.routine, items: w.items.filter(i => S.ex[i.ex]).map(i => ({ ex: i.ex, sets: i.sets.map(s => ({ ...s, k: s.k === 'f' ? 'n' : s.k })) })) }; S.active.cur = nextSet(-1, -1); save('active'); A.resume(); }; S.active ? ask('A workout is already open', 'Starting this one discards it.', 'Discard and start', go) : go(); },
+  again: v => { const w = S.workouts.find(x => x.id === v), go = () => { S.active = { id: uid(), start: Date.now(), name: w.name, routine: w.routine, items: w.items.filter(i => S.ex[i.ex]).map(i => ({ ex: i.ex, sets: i.sets.map(fresh) })) }; S.active.cur = nextSet(-1, -1); save('active'); A.resume(); }; S.active ? ask('A workout is already open', 'Starting this one discards it.', 'Discard and start', go) : go(); },
   wMenu: v => menu('Workout options', [['Edit sets', 'edit', v], ['Save as a routine', 'saveRoutine', v], ['Delete workout', 'delW', v, 'bad']]),
   edit: v => { if (S.active) return toast('Finish your open workout first'); const w = S.workouts.find(x => x.id === v); S.active = { edit: v, name: w.name, start: Date.now(), items: w.items.map(i => ({ ex: i.ex, sets: i.sets.map(s => ({ ...s, done: true })) })), cur: null }; closeSheet(); A.resume(); },
   delW: v => ask('Delete this workout?', 'This can’t be undone.', 'Delete workout', async () => { await DB.write('workouts', o => o.delete(v)); S.workouts = S.workouts.filter(w => w.id !== v); touch(); page = null; render(); }),
