@@ -87,9 +87,10 @@ function usual(e, u, w) {       // weights used before for this exercise, neares
 function curPanel(s, e, i, j) {
   const k = `${i},${j}`, dial = (f, v, label, name) => `<div class="dial"><button data-a="step" data-v="${f},-1" aria-label="Less ${name}">−</button><div><input id="d-${f}" data-f="${f}" inputmode="decimal" value="${show(v)}" aria-label="${name}"><small>${label}</small></div><button data-a="step" data-v="${f},1" aria-label="More ${name}">+</button></div>`;
   const u = usual(e, s.u, s.w);
+  if (hold?.set === s) return `<div class="cur hold" data-k="${k}"><p id="hold-say"></p><b id="hold-n" role="timer"></b><div class="track"><i id="hold-bar"></i></div>${btn('Stop', 'holdStop', '', 'wide')}</div>`;
   return `<div class="cur" data-k="${k}"><div class="kinds">${pill('Working', 'kind', 'n', s.k !== 'w')}${pill('Warm-up', 'kind', 'w', s.k === 'w')}${s.k === 'w' ? '' : pill('Didn’t feel right', 'bad', '', s.bad)}</div>
   ${!has(e, 'w') ? '' : dial('w', s.w, ('bt'.includes(e.type) ? 'added ' : '') + s.u, 'weight') + (!u.length ? '' : `<div class="chips" aria-label="Weights you’ve used">${u.map(x => pill(show(x), 'weight', x)).join('')}</div>`)}
-  ${has(e, 't') ? dial('t', s.t || 0, 'seconds', 'seconds') : ''}${has(e, 'r') ? dial('r', s.r, 'reps', 'reps') : ''}
+  ${has(e, 't') ? dial('t', s.t || 0, 'seconds', 'seconds') : ''}${has(e, 't') && !s.done && !S.active.edit ? btn('Start hold timer', 'hold', '', 'wide holdgo') : ''}${has(e, 'r') ? dial('r', s.r, 'reps', 'reps') : ''}
   ${s.k === 'w' ? `<button class="btn go wide" data-a="done">${s.done ? 'Save set' : 'Done'}</button>` : `<p class="small dim" style="margin:0 0 6px">Finished the set? ${has(e, 't') ? 'How long could you have kept going?' : 'How was it, in reps left?'}</p><div class="grades">${GRADES.map(([g, t, reps, time]) => `<button data-a="done" data-v="${g}" aria-pressed="${s.g === g || (g === 'm' && s.k === 'f')}"><b>${t}</b><small>${has(e, 't') ? time : reps}</small></button>`).join('')}</div>`}</div>`;
 }
 const setNote = s => [gradeName(s.g) || (s.k === 'f' ? 'Max' : ''), s.bad ? 'didn’t feel right' : ''].filter(Boolean).join(', ');
@@ -152,7 +153,8 @@ async function commit() {
 }
 
 /* rest timer: counts to a clock time, so it stays right if the phone sleeps */
-let audio; function beep() { try { [0, .25, .5].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .25; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch {} }
+let audio; const sound = () => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); };      // needs a tap first
+function beep(at = [0, .25, .5], hz = 880) { try { at.forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = hz; g.gain.value = .25; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch {} }
 function startRest(s) { S.active.rest = { end: Date.now() + s * 1000, total: s, rang: false }; tick(); }
 function stopRest() { if (S.active) { delete S.active.rest; save('active'); } $('#rest').hidden = true; }
 function tick() {
@@ -164,6 +166,30 @@ function tick() {
   if (left <= 0 && !r.rang) { r.rang = true; save('active'); if (left > -3) beep(); }
 }
 setInterval(tick, 500);
+/* hold timer: a few seconds to get into position, then down to the target. Belongs to one set, so it ends if that set is no longer open */
+let hold = null;
+function startHold() {
+  const s = curSet(); if (!s.t) return toast('Add the seconds first');
+  document.activeElement?.blur(); sound(); stopRest(); wake(); clearInterval(hold?.timer);
+  hold = { set: s, from: Date.now() + S.set.ready * 1000, secs: s.t, said: null, timer: setInterval(holdTick, 100) };
+  render(true); holdTick(); $('.hold')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function holdTick() {
+  if (!hold || curSet() !== hold.set) { clearInterval(hold?.timer); hold = null; return; }
+  const gone = (Date.now() - hold.from) / 1000, ready = gone < 0, left = Math.ceil(ready ? -gone : hold.secs - gone), now = ready + ':' + left;
+  if (left <= 0 && !ready) return endHold(true);
+  if (now !== hold.said) { if (!ready && !hold.on) { hold.on = true; beep([0], 1175); } else if (left <= 3) beep([0], 660); hold.said = now; }
+  const n = $('#hold-n'); if (!n) return;
+  n.textContent = left; $('#hold-say').textContent = ready ? 'Get into position' : `Hold for ${hold.secs} s`; $('.hold').classList.toggle('ready', ready);
+  $('#hold-bar').style.width = (ready ? 0 : Math.min(100, gone / hold.secs * 100)) + '%';
+}
+function endHold(full) {
+  if (!hold) return;
+  const { set, from, secs, timer } = hold, held = Math.floor((Date.now() - from) / 1000); clearInterval(timer); hold = null;
+  if (full) { beep(); toast(`${secs} seconds done`); }
+  else if (held > 0) { set.t = Math.min(secs, held); toast(`Stopped at ${set.t} s. Adjust the seconds if that’s off.`); }
+  save('active'); if (tab === 'log' && !page) render(true);
+}
 let lock; async function wake(on = true) { try { if (on && S.active && !document.hidden) lock = await navigator.wakeLock.request('screen'); else if (!on) { await lock?.release(); lock = null; } } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); tick(); } });
 
@@ -271,7 +297,7 @@ function more() {
   const o = (l, v) => l.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
   return `<h1>More</h1><h2>Backup</h2><p class="dim">Your workouts are stored only on this phone. Save a backup to Files or iCloud Drive now and then.</p><div class="two">${btn('Back up', 'backup', '', 'go')}${btn('Restore', 'file', 'json')}</div>
   <h2>Import</h2><p class="dim">In Strong, export your data from Settings, then choose the CSV here. Importing twice won’t create duplicates.</p>${btn('Import Strong CSV', 'file', 'csv', 'wide')}
-  <h2>Defaults</h2><div class="two"><label class="f">Unit for new exercises<select data-set="unit">${o([['lb', 'Pounds'], ['kg', 'Kilos']], S.set.unit)}</select></label></div><div class="two"><label class="f">Rest, heavy compounds<select data-set="restBig">${o(REST, S.set.restBig)}</select></label><label class="f">Rest, accessories<select data-set="restSmall">${o(REST, S.set.restSmall)}</select></label></div><p class="dim small" style="margin-top:10px">Heavy compounds are presses, dips, rows, pulldowns and pull-ups, squats and leg presses, lunges, hinges and hip thrusts. Everything else is an accessory. You can set a different rest for any exercise.</p>
+  <h2>Defaults</h2><div class="two"><label class="f">Unit for new exercises<select data-set="unit">${o([['lb', 'Pounds'], ['kg', 'Kilos']], S.set.unit)}</select></label><label class="f">Get-ready time for holds<select data-set="ready">${o([3, 5, 10, 15, 20].map(n => [n, n + ' seconds']), S.set.ready)}</select></label></div><div class="two"><label class="f">Rest, heavy compounds<select data-set="restBig">${o(REST, S.set.restBig)}</select></label><label class="f">Rest, accessories<select data-set="restSmall">${o(REST, S.set.restSmall)}</select></label></div><p class="dim small" style="margin-top:10px">Heavy compounds are presses, dips, rows, pulldowns and pull-ups, squats and leg presses, lunges, hinges and hip thrusts. Everything else is an accessory. You can set a different rest for any exercise.</p>
   <h2>About</h2><p class="dim small">Exercise instructions and photos come from free-exercise-db, which is in the public domain. Photos need a connection. Everything else works offline.${DB.ok ? '' : ' This browser is blocking storage, so nothing will be kept after you close the page.'}</p>`;
 }
 async function doBackup() {
@@ -308,7 +334,7 @@ const A = {
   updateRoutine: v => { const w = S.workouts.find(x => x.id === v); R(w.routine)[0].items = toRoutine(w).items; save('routines'); closeSheet(); render(true); toast('Routine updated'); },
   // logging
   cur: v => { S.active.cur = v.split(',').map(Number); changed(); }, step: v => { const [f, d] = v.split(','), s = curSet(), e = E_(S.active.items[S.active.cur[0]].ex); setField(f, Math.max(0, (s[f] || 0) + d * (f === 'w' ? stepOf(e, s.u) : f === 't' ? 5 : 1))); $('#d-' + f).value = show(s[f]); },
-  weight: v => { setField('w', +v); $('#d-w').value = show(+v); }, kind: v => { curSet().k = v; changed(); }, done: v => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); completeSet(v); },
+  weight: v => { setField('w', +v); $('#d-w').value = show(+v); }, kind: v => { curSet().k = v; changed(); }, done: v => { sound(); completeSet(v); }, hold: startHold, holdStop: () => endHold(false),
   bad: () => { const s = curSet(); s.bad ? delete s.bad : s.bad = 1; changed(); },
   useTip: v => { const it = S.active.items[v], n = it.n = work(it.sets).length, g = suggestNext(E_(it.ex), n); it.sets = [...it.sets.filter(s => s.k === 'w'), ...g.sets.map(s => ({ ...s, k: 'n' }))]; it.sug = 'yes'; fixCur(); S.active.cur = nextSet(-1, -1); changed(); },
   addSet: v => { const it = S.active.items[v], l = it.sets.at(-1); it.sets.push({ ...fresh(l), k: 'n' }); if (!S.active.cur) S.active.cur = [+v, it.sets.length - 1]; changed(); },
@@ -346,7 +372,7 @@ document.addEventListener('input', ev => {
   else if (t.dataset.f) { const v = parseFloat(t.value.replace(',', '.')); setField(t.dataset.f, v >= 0 ? (t.dataset.f === 'w' ? v : Math.round(v)) : 0); }
   else if (t.id === 'r-name') { R(t.dataset.r)[0].name = t.value.trim() || 'Routine'; save('routines'); }
   else if (t.id === 'w-name') { S.active.name = t.value.trim() || 'Workout'; }
-  else if (t.dataset.set) { S.set[t.dataset.set] = t.dataset.set.startsWith('rest') ? +t.value : t.value; save('set'); }
+  else if (t.dataset.set) { S.set[t.dataset.set] = t.dataset.set === 'unit' ? t.value : +t.value; save('set'); }
 });
 document.addEventListener('focusin', ev => { if (ev.target.dataset.f) setTimeout(() => ev.target.select(), 0); });
 document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true);

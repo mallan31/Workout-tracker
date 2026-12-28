@@ -17,7 +17,7 @@ const DB = {
     try { const t = DB.db.transaction(s, 'readwrite'); fn(t.objectStore(s)); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch { res(false); }
   }),
 };
-const S = { workouts: [], ex: {}, routines: [], set: { unit: 'lb', restBig: 120, restSmall: 75, sinceBackup: 0 }, active: null, lib: [] };
+const S = { workouts: [], ex: {}, routines: [], set: { unit: 'lb', restBig: 120, restSmall: 75, ready: 5, sinceBackup: 0 }, active: null, lib: [] };
 const save = async k => { const ok = await DB.write('kv', o => o.put(S[k], k)); if (!ok && DB.ok) toast('Couldn’t save. Your phone may be out of storage.'); return ok; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad = n => String(n).padStart(2, '0');

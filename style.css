@@ -65,3 +65,5 @@ a.row{color:var(--ink);text-decoration:none}.vid svg{width:22px;height:22px;flex
 a.icon{color:var(--done)}
 .grades{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.grades button{background:var(--go);color:var(--goink);border-radius:12px;min-height:60px;padding:4px 2px}.grades b{display:block;font-size:17px;line-height:1.2}.grades small{font-size:13px;white-space:nowrap}.grades [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .tip{display:flex;align-items:center;gap:12px;border:1px solid var(--done);border-radius:12px;padding:10px 10px 10px 14px;margin:0 0 8px}.tip>div{flex:1}.tip b{display:block}.tip span{font-size:14px;color:var(--dim)}
+.holdgo{background:var(--line);margin:0 0 12px!important}
+.hold{text-align:center}.hold p{margin:6px 0 0;font-weight:600}.hold>b{display:block;font:700 128px/1.05 var(--num);font-variant-numeric:tabular-nums}.hold.ready>b{color:var(--go)}.hold .track{background:var(--line);height:8px;margin:6px 0 4px}.hold .track i{background:var(--done)}.hold .btn{background:var(--line);min-height:60px}
