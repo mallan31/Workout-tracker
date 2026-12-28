@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workout tracker</title>
+<meta name="claude:search" content="A personal workout tracker that works like a phone app. Start a saved routine or an empty workout, log sets, reps and weight with large buttons, and see last time's numbers. Shows weekly sets per muscle, with assisting work counted as half a set. Has a rest timer, a searchable exercise library, history, progress charts links to technique videos, and import from a Strong CSV export. Dark teal screen with coral buttons.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Workouts">
+<meta name="theme-color" content="#0f2321">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"><p class="empty">Loading…</p></main>
+<div id="rest" hidden></div>
+<nav id="tabs" aria-label="Main"></nav>
+<div id="sheet" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" hidden>
+<script src="import.js"></script>
+<script src="data.js"></script>
+<script src="muscles.js"></script>
+<script src="videos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
